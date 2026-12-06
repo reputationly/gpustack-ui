@@ -10,6 +10,7 @@ import { ListItem as WorkerListItem } from '@/pages/resources/config/types';
 import { useAtom } from 'jotai';
 import { useState } from 'react';
 import { queryGPUList } from '../apis';
+import { ramClaimGibFromEnv } from '../utils';
 import { ScheduleValueMap } from '../config';
 import { GPUListItem, ListItem } from '../config/types';
 
@@ -353,7 +354,10 @@ export default function useFormInitialValues() {
       // 表单里「每副本 GPU 数量」也就跟着显示不出来。
       scheduleType: (data?.gpu_selector?.gpu_ids || []).length
         ? ScheduleValueMap.Manual
-        : ScheduleValueMap.Auto
+        : ScheduleValueMap.Auto,
+      // 宿主内存需求以 GiB 展示，实际下发的是 env.GPUSTACK_MODEL_RAM_CLAIM（字节）。
+      // 放在这里回填，编辑时用户能看到当前值，而不是一个空框。
+      ram_claim_gib: ramClaimGibFromEnv(data?.env)
     };
     return formData;
   };

@@ -84,6 +84,64 @@ export const generateGPUIds = (data: FormData) => {
   };
 };
 
+/**
+ * 「宿主内存需求」表单字段 <-> env.GPUSTACK_MODEL_RAM_CLAIM 的双向转换。
+ *
+ * 为什么要单独一个字段：这个值下发给调度器的是**字节数**（后端按字节比较），
+ * 让人手填字节没人算得对；而调度页已有的 env 编辑器是通用键值对，填错单位
+ * 后端只会静默退回 2 GiB —— 正是这个功能要修的那个坑。
+ *
+ * 后端约定（gpustack/policies/candidate_selectors/lightx2v_resource_fit_selector.py）：
+ * 接受裸字节或 "192GiB"/"192G" 这类带单位的写法。这里统一发裸字节，
+ * 省掉一处单位歧义。
+ */
+export const RAM_CLAIM_ENV_KEY = 'GPUSTACK_MODEL_RAM_CLAIM';
+const GIB = 1024 ** 3;
+
+/** 从 env 读回 GiB 整数；没设或读不出来返回 null（表单显示为空）。 */
+export const ramClaimGibFromEnv = (env: Record<string, any> | undefined) => {
+  const raw = env?.[RAM_CLAIM_ENV_KEY];
+  if (raw === undefined || raw === null || raw === '') return null;
+  const text = String(raw).trim().toUpperCase();
+  const m = /^(\d+)(B|K|KB|KIB|M|MB|MIB|G|GB|GIB|T|TB|TIB)?$/.exec(
+    text.replace(/\s/g, '')
+  );
+  if (!m) return null;
+  const unit = m[2] || '';
+  const factor: Record<string, number> = {
+    '': 1,
+    B: 1,
+    K: 1024,
+    KB: 1024,
+    KIB: 1024,
+    M: 1024 ** 2,
+    MB: 1024 ** 2,
+    MIB: 1024 ** 2,
+    G: GIB,
+    GB: GIB,
+    GIB: GIB,
+    T: 1024 ** 4,
+    TB: 1024 ** 4,
+    TIB: 1024 ** 4
+  };
+  const bytes = Number(m[1]) * (factor[unit] ?? 1);
+  return Math.max(1, Math.round(bytes / GIB));
+};
+
+/** 把表单里的 GiB 写进 env（清空则删掉这个键，避免留一个 0 把调度坑死）。 */
+export const applyRamClaimToEnv = (
+  env: Record<string, any> | undefined,
+  gib: number | null | undefined
+) => {
+  const next = { ...(env || {}) };
+  if (gib === null || gib === undefined || Number.isNaN(Number(gib))) {
+    delete next[RAM_CLAIM_ENV_KEY];
+    return next;
+  }
+  next[RAM_CLAIM_ENV_KEY] = String(Math.round(Number(gib)) * GIB);
+  return next;
+};
+
 export const calcTotalVram = (record: any) => {
   const vramInMain = _.sum(
     _.values(record.computed_resource_claim?.vram || {})

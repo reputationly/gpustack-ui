@@ -34,7 +34,7 @@ import { backendOptionsMap } from '../constants/backend-parameters';
 import { useGenerateGPUOptions } from '../hooks/use-form-initial-values';
 import useQueryBackends from '../hooks/use-query-backends';
 import { useQueryContextLength } from '../services/use-query-context-length';
-import { generateGPUIds } from '../utils';
+import { applyRamClaimToEnv, generateGPUIds } from '../utils';
 import AdvanceConfig from './advance-config';
 import BasicForm from './basic';
 import Performance from './performance';
@@ -228,9 +228,14 @@ const DataForm: React.FC<DataFormProps> = forwardRef((props, ref) => {
       }));
     }
     const gpuSelector = generateGPUIds(data);
+    // ram_claim_gib 是表单专用字段，真正下发的是 env.GPUSTACK_MODEL_RAM_CLAIM（字节）。
+    // 不走通用 env 编辑器是为了消除单位歧义 —— 手填字节没人算得对，
+    // 填错时后端只会静默退回 2 GiB，也就是这个功能要修的那个坑。
+    const envWithRamClaim = applyRamClaimToEnv(data.env, data.ram_claim_gib);
     const allValues = {
-      ..._.omit(data, ['scheduleType']),
-      ...gpuSelector
+      ..._.omit(data, ['scheduleType', 'ram_claim_gib']),
+      ...gpuSelector,
+      env: envWithRamClaim
     };
     console.log('submit form data:', allValues);
     onOk(allValues);

@@ -1,6 +1,8 @@
 export interface ListItem {
   source: string;
   backend: string;
+  /** 模型级环境变量；/v2/models 会返回，例如 GPUSTACK_MODEL_RAM_CLAIM。 */
+  env?: Record<string, any>;
   categories?: string[];
   reranker: boolean;
   image_only?: boolean;
