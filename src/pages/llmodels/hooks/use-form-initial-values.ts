@@ -347,7 +347,11 @@ export default function useFormInitialValues() {
     const formData = {
       ...data,
       categories: data?.categories?.length ? data.categories[0] : null,
-      scheduleType: data?.gpu_selector
+      // 判据用「有没有选中具体 GPU」，而不是「gpu_selector 是不是 null」。
+      // 自动调度下 gpu_selector 可以是 {gpu_ids: [], gpus_per_replica: N}
+      // （多卡模型必须保留 N），按真值判断会把它误判成手动，
+      // 表单里「每副本 GPU 数量」也就跟着显示不出来。
+      scheduleType: (data?.gpu_selector?.gpu_ids || []).length
         ? ScheduleValueMap.Manual
         : ScheduleValueMap.Auto
     };

@@ -5,9 +5,15 @@ import { backendOptionsMap } from '../constants/backend-parameters';
 // generate the gpu_selector field for form initial values, when eidting a model
 export const generateGPUSelector = (data: any, gpuOptions: any[]) => {
   const gpu_ids = _.get(data, 'gpu_selector.gpu_ids', []);
+  const gpus_per_replica = _.get(data, 'gpu_selector.gpus_per_replica', null);
   if (gpu_ids.length === 0) {
+    // 没选具体 GPU（自动调度）不等于「不需要每副本卡数」：多卡模型（如 4 卡扩散）
+    // 的 gpus_per_replica 必须原样回填，否则编辑一次就被清成 null，
+    // 而 null 在调度器里等价于 1 卡，模型会按单卡布局起不来。
     return {
-      gpu_selector: null
+      gpu_selector: gpus_per_replica
+        ? { gpu_ids: [], gpus_per_replica }
+        : null
     };
   }
 
@@ -41,10 +47,18 @@ export const generateGPUSelector = (data: any, gpuOptions: any[]) => {
  */
 export const generateGPUIds = (data: FormData) => {
   const gpu_ids = _.get(data, 'gpu_selector.gpu_ids', []);
+  const gpus_per_replica = data.gpu_selector?.gpus_per_replica || null;
 
   if (!gpu_ids.length) {
+    // 自动调度（不指定具体 GPU）仍然要保留每副本卡数。
+    // 以前这里直接回 gpu_selector: null，等于把 gpus_per_replica 一起丢掉：
+    // 后端 set_model_gpus_per_replica 在没有 gpu_ids 时不会补这个值，
+    // 调度器只会在 gpu_ids 非空时读它，于是 4 卡模型被当成 1 卡部署。
     return {
-      gpu_selector: null
+      gpu_selector: gpus_per_replica
+        ? { gpu_ids: [], gpus_per_replica }
+        : null,
+      worker_selector: null
     };
   }
 
